@@ -1,4 +1,5 @@
 import 'dart:ffi';
+import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -18,10 +19,39 @@ Uint8List tom(int frames) {
   return dados.buffer.asUint8List();
 }
 
+/// Nomes da libopus nativa em cada sistema onde os testes rodam: Linux (CI),
+/// macOS com Homebrew (Apple Silicon e Intel) e Windows.
+List<String> candidatosOpus() {
+  if (Platform.isMacOS) {
+    return [
+      'libopus.0.dylib',
+      '/opt/homebrew/lib/libopus.0.dylib',
+      '/usr/local/lib/libopus.0.dylib',
+    ];
+  }
+  if (Platform.isWindows) return ['opus.dll', 'libopus-0.dll'];
+  return ['libopus.so.0', 'libopus.so'];
+}
+
+DynamicLibrary abrirOpus() {
+  final tentativas = candidatosOpus();
+  for (final nome in tentativas) {
+    try {
+      return DynamicLibrary.open(nome);
+    } on ArgumentError {
+      // tenta o próximo nome
+    }
+  }
+  throw StateError(
+    'libopus não encontrada (tentei: ${tentativas.join(', ')}). '
+    'Instale com "brew install opus" (macOS) ou "apt install libopus0" (Linux).',
+  );
+}
+
 void main() {
   setUpAll(() {
     // A API do pacote alterna o tipo da biblioteca entre FFI nativa e web.
-    final dynamic biblioteca = DynamicLibrary.open('libopus.so.0');
+    final dynamic biblioteca = abrirOpus();
     initOpus(biblioteca);
   });
 
